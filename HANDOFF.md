@@ -3,49 +3,35 @@
 > Última atualização: 2027-01-01
 
 ## Estado Atual
-O projeto **Karu** (*Seu clube dorameiro*) conta com o ERS completo (`docs/ERS.md` v1.1.0), aplicação web responsiva em React + TypeScript + Vite inspecionada no navegador (Desktop Claro/Escuro e Mobile 390×844) com zero erros de console/rede, polimento visual aplicado e build de produção validado.
+O projeto **Karu** (*Seu clube dorameiro*) está com o ERS v1.1.0 (`docs/ERS.md`), a aplicação web responsiva (React + TypeScript + Vite) inspecionada no navegador e o **backend Supabase provisionado e conectado** (`karu`, região `sa-east-1`, organização `RBLC Projetos`), com migrations aplicadas, catálogo inicial populado, Edge Function `tmdb-proxy` ativa e `.env` local configurado (ignorado pelo Git).
 
 ## Alterações Recentes
 
-### 2027-01-01 — Atualização dos assets de marca (logos e favicon)
+### 2027-01-01 — Provisionamento do projeto Karu no Supabase e deploy do proxy TMDB
 - **O que mudou**:
-  - Reorganizados os arquivos de identidade visual em `public/brand/` com variantes para tema claro/escuro e novos ícones (`karu-logo-horizontal.png`, `karu-logo-horizontal-light.png`, `karu-logo-horizontal-back-dark.png`, `karu_icon_logo.png`, `karu_icon_logo_dark.png`, `karu_icon_logo_light.png`, `karu_icon_logo_roxo.png`), removendo os antigos `karu-icon-logo.png` e `karu-logo-horizontal-dark.png`.
-  - Atualizadas as referências da logo horizontal em `src/App.tsx` e `src/components/Sidebar.tsx` (`karu-logo-horizontal.png` no modo escuro e `karu-logo-horizontal-light.png` no modo claro).
-  - Atualizado o favicon em `index.html` para `/brand/karu_icon_logo.png`.
+  - Provisionado o projeto `karu` no Supabase (`sa-east-1`, organização `RBLC Projetos`, status `ACTIVE_HEALTHY`).
+  - Aplicadas as migrations `karu_initial_schema` (12 tabelas + trigger de perfil + RLS completo) e `karu_seed_initial_catalog` (9 títulos asiáticos curados em `public.titles`).
+  - Publicada a Edge Function `tmdb-proxy` (`status: ACTIVE`, `version: 1`, `verify_jwt: false` para busca pública no catálogo).
+  - Configurado `.env` local com a URL e a chave publishable do Supabase (confirmado fora do `git status` via `.gitignore`).
 - **Arquivos principais**:
-  - `index.html`, `src/App.tsx`, `src/components/Sidebar.tsx`, `public/brand/*`
-- **Validação**: Não re-executado `npm run build` após a troca dos assets (build anterior passou com sucesso).
+  - `supabase/migrations/20270101_000001_karu_initial_schema.sql`
+  - `supabase/migrations/20270101_000002_karu_seed_initial_catalog.sql`
+  - `supabase/functions/tmdb-proxy/index.ts`
+  - `.env` (local, não versionado)
+- **Validação**: Migrations e deploy da Edge Function confirmados com sucesso via Supabase MCP; `git status --short` confirmou `.env` ignorado; `npm run build` (`tsc && vite build`) aprovado (`✓ built in 11.77s`).
 
-### 2027-01-01 — Inspeção visual no navegador (Desktop/Mobile) e polimento de UX/UI
-- **O que mudou**:
-  - Inspeção completa da aplicação rodando em `http://localhost:5173/` nos modos Claro e Escuro, Desktop (`1280×800`) e Mobile (`390×844`), validando fluxos interativos (Modal de detalhes, Escudo Anti-Spoiler em Reações por Episódio, Maratonômetro, Comunidade e troca de tema) com 0 erros de console e 0 falhas de rede.
-  - Polimento aplicado após a inspeção:
-    - Adicionado `color-scheme: light / dark` em `src/styles/tokens.css` para corrigir barras de rolagem claras no Modo Escuro.
-    - Impedida quebra de linha indesejada em botões (`.btn`) e links de seção (`.section-link`, ex.: `+ Episódio 11`, `Ver todos`).
-    - Ocultada a barra de rolagem horizontal das pílulas mobile (`.karu-mobile-pills`) e ajustado espaçamento para evitar corte visual.
-    - Ampliada a largura mínima da grade de episódios no modal (`.episode-grid`) e removida repetição de rótulo (`Episódio 11 — Episódio 11`) no seletor de episódios.
-    - Adicionado reset de scroll ao topo ao alternar abas em `src/App.tsx` e botão `Ocultar spoiler` também na `ComunidadeView.tsx` para consistência.
-    - Normalizado o arquivo `public/brand/karu-logo-horizontal.png` para minúsculas (evitando 404 em servidores Linux case-sensitive).
-- **Arquivos principais**:
-  - `src/styles/tokens.css`, `src/styles/app.css`
-  - `src/App.tsx`, `src/components/Sidebar.tsx`, `src/components/DramaDetailModal.tsx`, `src/components/ComunidadeView.tsx`
-  - `public/brand/karu-logo-horizontal.png`
-- **Validação**: Inspeção no navegador concluída sem erros + `npm run build` (`tsc && vite build`) concluído com sucesso (`✓ built in 10.67s`).
-
-### 2026-12-27 — Aplicação de UX Writing, Copywriting e UX/UI no ERS e na aplicação web
-- **O que mudou**: ERS atualizado para v1.1.0 e criação do MVP Web completo em React + TypeScript + Vite.
-- **Arquivos principais**: `docs/ERS.md`, `src/`, `public/brand/`.
+### 2027-01-01 — Camada de Backend Supabase no front-end e polimento UX/UI
+- **O que mudou**: Integrado `@supabase/supabase-js` (`src/lib/supabase.ts`, `src/services/karuRepository.ts`, `src/components/AuthModal.tsx`), atualização de `src/services/tmdb.ts` para usar `tmdb-proxy` e inspeção visual completa (Desktop/Mobile, Claro/Escuro).
 
 ## Decisões Técnicas e Pontos de Atenção
-- **Plataforma alvo:** Exclusivamente Web responsiva (Desktop e Mobile browser).
-- **TMDB opcional no front:** Configure `VITE_TMDB_ACCESS_TOKEN` em `.env` para busca ao vivo no TMDB; sem a chave, o catálogo curado local opera normalmente. Em produção, migrar chamadas TMDB para backend/proxy seguro.
-- **UX Writing:** Botões e labels em sentence case, verbo + objeto, sem complementos entre parênteses (`RN-008`).
-- **Case-sensitivity no Git (Windows → Linux):** O índice Git ainda rastreia `public/brand/karu-logo-horizontaL.png` com `L` maiúsculo; antes de publicar em ambiente Linux, normalizar o nome no índice (`git mv` em duas etapas) para evitar 404 em produção.
+- **Segurança:** `.env` está protegido no `.gitignore` e nenhuma credencial foi gravada no código ou no `HANDOFF.md`.
+- **Secret TMDB:** Para ativar a busca ao vivo de títulos externos no TMDB pela Edge Function `tmdb-proxy`, basta cadastrar o secret `TMDB_ACCESS_TOKEN` no projeto `karu` no painel do Supabase (ou via ferramenta `create_edge_function_secret`).
+- **Google OAuth:** Caso queira habilitar o botão *Continuar com Google*, configurar o provedor Google em *Authentication → Providers* no painel do Supabase.
 
 ## Próximos Passos / Pendências
 - [x] Atualizar o `docs/ERS.md` com UX Writing, Copywriting e UX/UI.
 - [x] Construir e validar o build da aplicação web MVP em React + TypeScript + Vite.
 - [x] Rodar `npm run dev` e inspecionar visualmente no navegador (Desktop e Mobile, Modo Claro e Escuro).
-- [x] Inicializar o repositório Git (`f5511d7`).
-- [ ] Commitar as alterações recentes (polimento de UX/UI + novos assets de marca) e configurar CI/CD (ex.: Vercel).
-- [ ] Integrar backend real (ex.: Supabase Auth + Postgres + proxy seguro para TMDB).
+- [x] Provisionar projeto `karu` no Supabase (`RBLC Projetos`, `sa-east-1`), aplicar migrations, publicar `tmdb-proxy` e configurar `.env`.
+- [ ] Cadastrar o secret `TMDB_ACCESS_TOKEN` na Edge Function `tmdb-proxy` (opcional, quando tiver o token do TMDB).
+- [ ] Fazer commit inicial, subir para o GitHub e configurar deploy na **Vercel** (com `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY`).

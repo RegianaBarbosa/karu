@@ -4,11 +4,11 @@ import {
   Bell,
   Bookmark,
   Check,
+  ChevronRight,
   Compass,
   Gauge,
   Home,
   Moon,
-  Plus,
   Search,
   Sparkles,
   Sun,
@@ -40,12 +40,21 @@ import {
   SEALS_META,
 } from "./data/catalog";
 import { calculateMaratonometro } from "./utils/maratonometro";
-import { hasTmdbToken, searchTmdbAsianDramas } from "./services/tmdb";
+import { canSearchLiveTmdb, searchTmdbAsianDramas } from "./services/tmdb";
+import { supabase } from "./lib/supabase";
+import {
+  fetchUserListFromSupabase,
+  syncEpisodeToggle,
+  syncReactionToSupabase,
+  syncReviewToSupabase,
+  syncUserListStatus,
+} from "./services/karuRepository";
 import { Sidebar } from "./components/Sidebar";
 import { DramaCard } from "./components/DramaCard";
 import { DramaDetailModal } from "./components/DramaDetailModal";
 import { MaratonometroView } from "./components/MaratonometroView";
 import { ComunidadeView } from "./components/ComunidadeView";
+import { AuthModal } from "./components/AuthModal";
 import { Toast } from "./components/Toast";
 
 const STORAGE_LIST_KEY = "karu_user_list_v1";
@@ -89,7 +98,44 @@ export function App() {
     ListStatus | "todos"
   >("todos");
   const [selectedDramaId, setSelectedDramaId] = useState<string | null>(null);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authUserId, setAuthUserId] = useState<string | null>(null);
+  const [authUserLabel, setAuthUserLabel] = useState("@clube_karu");
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!supabase) return;
+    supabase.auth.getSession().then(({ data }) => {
+      const user = data.session?.user;
+      if (user) {
+        setAuthUserId(user.id);
+        setAuthUserLabel(
+          `@${user.user_metadata?.display_name ?? user.email?.split("@")[0] ?? "membro"}`,
+        );
+        fetchUserListFromSupabase(user.id).then((remote) => {
+          if (remote) setUserList((prev) => ({ ...prev, ...remote }));
+        });
+      }
+    });
+
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      const user = session?.user;
+      if (user) {
+        setAuthUserId(user.id);
+        setAuthUserLabel(
+          `@${user.user_metadata?.display_name ?? user.email?.split("@")[0] ?? "membro"}`,
+        );
+        fetchUserListFromSupabase(user.id).then((remote) => {
+          if (remote) setUserList((prev) => ({ ...prev, ...remote }));
+        });
+      } else {
+        setAuthUserId(null);
+        setAuthUserLabel("@clube_karu");
+      }
+    });
+
+    return () => listener.subscription.unsubscribe();
+  }, []);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "auto" });
@@ -105,7 +151,7 @@ export function App() {
   }, [userList]);
 
   useEffect(() => {
-    if (!hasTmdbToken() || searchQuery.trim().length < 3) return;
+    if (!canSearchLiveTmdb() || searchQuery.trim().length < 3) return;
     let cancelled = false;
     const timer = window.setTimeout(async () => {
       const results = await searchTmdbAsianDramas(searchQuery);
@@ -203,6 +249,10 @@ export function App() {
       };
     });
     notify(`Salvo em ${LIST_STATUS_LABELS[status]}`);
+    if (authUserId) {
+      const targetDrama = catalog.find((d) => d.id === dramaId);
+      if (targetDrama) void syncUserListStatus(authUserId, targetDrama, status);
+    }
   }
 
   function handleToggleEpisode(drama: Drama, episodeNumber: number) {
@@ -217,6 +267,10 @@ export function App() {
       const nextWatched = exists
         ? current.watchedEpisodes.filter((n) => n !== episodeNumber)
         : [...current.watchedEpisodes, episodeNumber].sort((a, b) => a - b);
+
+      if (authUserId) {
+        void syncEpisodeToggle(authUserId, drama, episodeNumber, !exists);
+      }
 
       let nextStatus = current.status;
       if (
@@ -274,15 +328,6 @@ export function App() {
     );
   }
 
-  function handleQuickNextEpisode(drama: Drama) {
-    const watched = userList[drama.id]?.watchedEpisodes ?? [];
-    const nextEp = Math.min(
-      drama.totalEpisodes,
-      watched.length > 0 ? Math.max(...watched) + 1 : 1,
-    );
-    handleToggleEpisode(drama, nextEp);
-  }
-
   function handleToggleSeal(dramaId: string, seal: SealId) {
     setUserList((prev) => {
       const current = prev[dramaId] ?? {
@@ -325,6 +370,9 @@ export function App() {
       likes: 0,
     };
     setReviews((prev) => [newReview, ...prev]);
+    if (authUserId) {
+      void syncReviewToSupabase(authUserId, drama, rating, newReview.body, hasSpoiler, seals);
+    }
     setFeed((prev) => [
       {
         id: `feed-${Date.now()}`,
@@ -371,6 +419,9 @@ export function App() {
       likes: 0,
     };
     setReactions((prev) => [newReaction, ...prev]);
+    if (authUserId) {
+      void syncReactionToSupabase(authUserId, drama, episodeNumber, emoji, body, hasSpoiler);
+    }
     notify("Reação publicada");
   }
 
@@ -421,6 +472,13 @@ export function App() {
         maratonometroPct={maratonometro.percentage}
         levelTitle={maratonometro.levelTitle}
         theme={theme}
+        userLabel={authUserLabel}
+        isAuthenticated={Boolean(authUserId)}
+        onOpenAuth={() => setAuthModalOpen(true)}
+        onSignOut={async () => {
+          if (supabase) await supabase.auth.signOut();
+          notify("Você saiu da conta");
+        }}
       />
 
       <div className="karu-main-wrap">
@@ -529,15 +587,12 @@ export function App() {
                 <div>
                   <span className="karu-hero-eyebrow">
                     <Sparkles size={14} aria-hidden="true" />
-                    Clube social para fãs de doramas e séries asiáticas
+                    Clube de doramas e séries asiáticas
                   </span>
-                  <h1>
-                    Acompanhe seus doramas e converse sobre cada episódio sem
-                    spoiler
-                  </h1>
+                  <h1>Doramas em dia, papo sem spoiler</h1>
                   <p>
-                    Organize sua lista, acompanhe seu Maratonômetro e descubra o
-                    que a comunidade está assistindo agora.
+                    Organize sua lista e descubra o que a comunidade está
+                    assistindo.
                   </p>
                   <div className="karu-hero-actions">
                     <button
@@ -600,7 +655,7 @@ export function App() {
                         Continuar assistindo
                       </h2>
                       <p className="section-subtitle">
-                        Atualize o próximo episódio com um clique.
+                        Retome de onde parou e marque seus episódios.
                       </p>
                     </div>
                     <button
@@ -621,56 +676,43 @@ export function App() {
                         (watched / drama.totalEpisodes) * 100,
                       );
                       return (
-                        <article key={drama.id} className="continue-card">
+                        <button
+                          key={drama.id}
+                          type="button"
+                          className="continue-card"
+                          onClick={() => setSelectedDramaId(drama.id)}
+                          aria-label={`Abrir episódios de ${drama.titlePt}, ${watched} de ${drama.totalEpisodes} episódios assistidos`}
+                        >
                           <div className="continue-top">
-                            <div>
-                              <span
-                                className={`origin-tag origin-${drama.originTag}`}
-                              >
-                                {drama.originTag}
-                              </span>
-                              <button
-                                type="button"
-                                className="continue-title"
-                                onClick={() => setSelectedDramaId(drama.id)}
-                              >
-                                {drama.titlePt}
-                              </button>
-                            </div>
-                            <button
-                              type="button"
-                              className="btn btn-primary btn-sm"
-                              onClick={() => handleQuickNextEpisode(drama)}
+                            <span
+                              className={`origin-tag origin-${drama.originTag}`}
                             >
-                              <Plus size={14} aria-hidden="true" />
-                              Episódio{" "}
-                              {Math.min(drama.totalEpisodes, watched + 1)}
-                            </button>
+                              {drama.originTag}
+                            </span>
+                            <ChevronRight
+                              size={18}
+                              className="continue-chevron"
+                              aria-hidden="true"
+                            />
                           </div>
 
-                          <div>
-                            <div
-                              style={{
-                                display: "flex",
-                                justifyContent: "space-between",
-                                fontSize: "0.82rem",
-                                color: "var(--text-muted)",
-                                marginBottom: 6,
-                              }}
-                            >
+                          <h3 className="continue-title">{drama.titlePt}</h3>
+
+                          <div className="continue-progress">
+                            <div className="continue-meta">
                               <span>
                                 {watched} de {drama.totalEpisodes} episódios
                               </span>
-                              <span>{pct}%</span>
+                              <span className="continue-pct">{pct}%</span>
                             </div>
-                            <div className="progress-track">
+                            <div className="progress-track" aria-hidden="true">
                               <div
                                 className="progress-fill"
                                 style={{ width: `${pct}%` }}
                               />
                             </div>
                           </div>
-                        </article>
+                        </button>
                       );
                     })}
                   </div>
@@ -1072,6 +1114,13 @@ export function App() {
           onToggleSeal={handleToggleSeal}
           onAddReview={handleAddReview}
           onAddReaction={handleAddReaction}
+        />
+      )}
+
+      {authModalOpen && (
+        <AuthModal
+          onClose={() => setAuthModalOpen(false)}
+          onSuccess={(msg) => notify(msg)}
         />
       )}
 

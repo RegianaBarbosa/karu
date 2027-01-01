@@ -1,4 +1,5 @@
 import { Drama, OriginTag } from '../types/karu';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
 
 const TMDB_BASE = 'https://api.themoviedb.org/3';
 const TMDB_IMAGE_BASE = 'https://image.tmdb.org/t/p/w500';
@@ -17,6 +18,18 @@ interface TmdbShowResult {
   origin_country?: string[];
 }
 
+interface ProxyDramaItem {
+  tmdbId: number;
+  titlePt: string;
+  originalTitle: string;
+  originTag: OriginTag;
+  year: number;
+  synopsis: string;
+  rating: number;
+  ratingsCount: number;
+  posterUrl?: string;
+}
+
 function mapCountryToOriginTag(countries?: string[]): OriginTag | null {
   if (!countries || countries.length === 0) return null;
   if (countries.includes('KR')) return 'K-Drama';
@@ -33,18 +46,51 @@ const ORIGIN_GRADIENTS: Record<OriginTag, [string, string, string]> = {
   'T-Drama': ['#22143D', '#7C3AED', '#C4B5FD']
 };
 
-export function hasTmdbToken(): boolean {
-  return Boolean(import.meta.env.VITE_TMDB_ACCESS_TOKEN);
+function hydrateDrama(item: ProxyDramaItem): Drama {
+  return {
+    id: `tmdb-${item.tmdbId}`,
+    tmdbId: item.tmdbId,
+    titlePt: item.titlePt,
+    originalTitle: item.originalTitle,
+    originTag: item.originTag,
+    year: item.year,
+    status: 'Finalizado',
+    genres: ['Drama'],
+    synopsis: item.synopsis,
+    totalEpisodes: 16,
+    avgEpisodeMinutes: 60,
+    rating: item.rating,
+    ratingsCount: item.ratingsCount,
+    streamingOn: ['TMDB'],
+    posterGradient: ORIGIN_GRADIENTS[item.originTag],
+    posterAccent: '#FFB800',
+    posterUrl: item.posterUrl,
+    sealCounts: {
+      conforto: 0,
+      ost_impecavel: 0,
+      plot_twist: 0,
+      ressaca_dorameira: 0
+    },
+    episodes: Array.from({ length: 16 }, (_, idx) => ({
+      number: idx + 1,
+      title: `Episódio ${idx + 1}`,
+      durationMinutes: 60
+    }))
+  };
+}
+
+export function canSearchLiveTmdb(): boolean {
+  return isSupabaseConfigured || Boolean(import.meta.env.VITE_TMDB_ACCESS_TOKEN);
 }
 
 /**
- * Busca títulos asiáticos no TMDB quando VITE_TMDB_ACCESS_TOKEN estiver configurado.
- * Aplica RN-001 (apenas origens asiáticas suportadas) e RN-007 (cache local resiliente).
+ * Busca títulos asiáticos usando primeiro o proxy seguro `tmdb-proxy` no Supabase
+ * (ERS 5.3) e, se não configurado, a chave local opcional de desenvolvimento.
+ * Aplica RN-001 (apenas origens asiáticas) e RN-007 (cache local resiliente).
  */
 export async function searchTmdbAsianDramas(query: string): Promise<Drama[]> {
-  const token = import.meta.env.VITE_TMDB_ACCESS_TOKEN;
   const trimmed = query.trim();
-  if (!token || trimmed.length < 2) return [];
+  if (!canSearchLiveTmdb() || trimmed.length < 2) return [];
 
   const cacheRaw = localStorage.getItem(CACHE_KEY);
   const cache: Record<string, { ts: number; data: Drama[] }> = cacheRaw
@@ -54,6 +100,29 @@ export async function searchTmdbAsianDramas(query: string): Promise<Drama[]> {
   if (cacheEntry && Date.now() - cacheEntry.ts < CACHE_TTL_MS) {
     return cacheEntry.data;
   }
+
+  // Caminho 1: Proxy seguro via Supabase Edge Function (produção)
+  if (isSupabaseConfigured && supabase) {
+    try {
+      const { data, error } = await supabase.functions.invoke<{
+        results?: ProxyDramaItem[];
+      }>(`tmdb-proxy?q=${encodeURIComponent(trimmed)}`, {
+        method: 'GET'
+      });
+      if (!error && data?.results) {
+        const mapped = data.results.map(hydrateDrama);
+        cache[trimmed.toLowerCase()] = { ts: Date.now(), data: mapped };
+        localStorage.setItem(CACHE_KEY, JSON.stringify(cache));
+        return mapped;
+      }
+    } catch {
+      // Fallback silencioso para modo local / cache
+    }
+  }
+
+  // Caminho 2: Token local opcional apenas em dev
+  const token = import.meta.env.VITE_TMDB_ACCESS_TOKEN;
+  if (!token) return [];
 
   try {
     const url = `${TMDB_BASE}/search/tv?query=${encodeURIComponent(trimmed)}&language=pt-BR&include_adult=false`;
@@ -73,41 +142,24 @@ export async function searchTmdbAsianDramas(query: string): Promise<Drama[]> {
         const year = item.first_air_date
           ? Number(item.first_air_date.slice(0, 4))
           : 2024;
-
-        return {
-          id: `tmdb-${item.id}`,
+        return hydrateDrama({
           tmdbId: item.id,
           titlePt: item.name || item.original_name,
           originalTitle: item.original_name,
           originTag,
           year: Number.isNaN(year) ? 2024 : year,
-          status: 'Finalizado',
-          genres: ['Drama'],
           synopsis:
             item.overview ||
             'Sinopse em português ainda não disponível no TMDB.',
-          totalEpisodes: 16,
-          avgEpisodeMinutes: 60,
-          rating: Math.max(0.5, Math.min(5, Math.round((item.vote_average / 2) * 2) / 2)),
+          rating: Math.max(
+            0.5,
+            Math.min(5, Math.round((item.vote_average / 2) * 2) / 2)
+          ),
           ratingsCount: item.vote_count,
-          streamingOn: ['TMDB'],
-          posterGradient: ORIGIN_GRADIENTS[originTag],
-          posterAccent: '#FFB800',
           posterUrl: item.poster_path
             ? `${TMDB_IMAGE_BASE}${item.poster_path}`
-            : undefined,
-          sealCounts: {
-            conforto: 0,
-            ost_impecavel: 0,
-            plot_twist: 0,
-            ressaca_dorameira: 0
-          },
-          episodes: Array.from({ length: 16 }, (_, idx) => ({
-            number: idx + 1,
-            title: `Episódio ${idx + 1}`,
-            durationMinutes: 60
-          }))
-        };
+            : undefined
+        });
       })
       .filter((d): d is Drama => d !== null);
 
