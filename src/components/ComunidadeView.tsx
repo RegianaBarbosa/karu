@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Eye, Flag, Heart, MessageCircle, ShieldAlert, Star } from 'lucide-react';
+import { Eye, EyeOff, Flag, Heart, MessageCircle, ShieldAlert, Star } from 'lucide-react';
 import { Drama, FeedActivity } from '../types/karu';
 import { SEALS_META } from '../data/catalog';
 
@@ -156,7 +156,22 @@ export function ComunidadeView({
                     </button>
                   </div>
                 ) : (
-                  <p className="feed-body">{item.text}</p>
+                  <div>
+                    <p className="feed-body">{item.text}</p>
+                    {item.hasSpoiler && (
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        style={{ marginTop: 6 }}
+                        onClick={() =>
+                          setRevealed((prev) => ({ ...prev, [item.id]: false }))
+                        }
+                      >
+                        <EyeOff size={14} aria-hidden="true" />
+                        Ocultar spoiler
+                      </button>
+                    )}
+                  </div>
                 )}
 
                 {item.seals && item.seals.length > 0 && (

@@ -1,12 +1,5 @@
-import {
-  Bell,
-  Bookmark,
-  Compass,
-  Gauge,
-  Home,
-  Users
-} from 'lucide-react';
-import { NavSection } from '../types/karu';
+import { Bell, Bookmark, Compass, Gauge, Home, Users } from "lucide-react";
+import { NavSection } from "../types/karu";
 
 interface SidebarProps {
   activeSection: NavSection;
@@ -14,16 +7,16 @@ interface SidebarProps {
   unreadCount: number;
   maratonometroPct: number;
   levelTitle: string;
-  theme: 'light' | 'dark';
+  theme: "light" | "dark";
 }
 
 const NAV_ITEMS: { id: NavSection; label: string; icon: typeof Home }[] = [
-  { id: 'inicio', label: 'Início', icon: Home },
-  { id: 'minha_lista', label: 'Minha Lista', icon: Bookmark },
-  { id: 'comunidade', label: 'Comunidade', icon: Users },
-  { id: 'maratonometro', label: 'Maratonômetro', icon: Gauge },
-  { id: 'explorar', label: 'Explorar', icon: Compass },
-  { id: 'notificacoes', label: 'Notificações', icon: Bell }
+  { id: "inicio", label: "Início", icon: Home },
+  { id: "minha_lista", label: "Minha Lista", icon: Bookmark },
+  { id: "comunidade", label: "Comunidade", icon: Users },
+  { id: "maratonometro", label: "Maratonômetro", icon: Gauge },
+  { id: "explorar", label: "Explorar", icon: Compass },
+  { id: "notificacoes", label: "Notificações", icon: Bell },
 ];
 
 export function Sidebar({
@@ -32,12 +25,12 @@ export function Sidebar({
   unreadCount,
   maratonometroPct,
   levelTitle,
-  theme
+  theme,
 }: SidebarProps) {
   const logoSrc =
-    theme === 'dark'
-      ? '/brand/karu-logo-horizontal-dark.png'
-      : '/brand/karu-logo-horizontaL.png';
+    theme === "dark"
+      ? "/brand/karu-logo-horizontal.png"
+      : "/brand/karu-logo-horizontal-light.png";
 
   return (
     <aside className="karu-sidebar" aria-label="Navegação principal">
@@ -45,7 +38,7 @@ export function Sidebar({
         <button
           type="button"
           className="karu-brand-row"
-          onClick={() => onNavigate('inicio')}
+          onClick={() => onNavigate("inicio")}
           aria-label="Voltar para o início do Karu"
         >
           <img src={logoSrc} alt="Karu" className="karu-brand-logo" />
@@ -58,15 +51,15 @@ export function Sidebar({
               <button
                 key={id}
                 type="button"
-                className={`karu-nav-btn ${active ? 'is-active' : ''}`}
-                aria-current={active ? 'page' : undefined}
+                className={`karu-nav-btn ${active ? "is-active" : ""}`}
+                aria-current={active ? "page" : undefined}
                 onClick={() => onNavigate(id)}
               >
                 <span className="karu-nav-btn-left">
                   <Icon size={19} aria-hidden="true" />
                   <span>{label}</span>
                 </span>
-                {id === 'notificacoes' && unreadCount > 0 && (
+                {id === "notificacoes" && unreadCount > 0 && (
                   <span
                     className="karu-badge-count"
                     aria-label={`${unreadCount} notificações não lidas`}
@@ -84,7 +77,7 @@ export function Sidebar({
         <button
           type="button"
           className="karu-mini-profile"
-          onClick={() => onNavigate('maratonometro')}
+          onClick={() => onNavigate("maratonometro")}
           aria-label="Abrir seu Maratonômetro"
         >
           <span className="karu-avatar" aria-hidden="true">

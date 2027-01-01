@@ -405,11 +405,18 @@ export function DramaDetailModal({
                     value={selectedEp}
                     onChange={(e) => setSelectedEp(Number(e.target.value))}
                   >
-                    {drama.episodes.map((ep) => (
-                      <option key={ep.number} value={ep.number}>
-                        Episódio {ep.number} — {ep.title}
-                      </option>
-                    ))}
+                    {drama.episodes.map((ep) => {
+                      const defaultTitle = `Episódio ${ep.number}`;
+                      const label =
+                        ep.title === defaultTitle
+                          ? defaultTitle
+                          : `${defaultTitle} — ${ep.title}`;
+                      return (
+                        <option key={ep.number} value={ep.number}>
+                          {label}
+                        </option>
+                      );
+                    })}
                   </select>
                 </div>
 

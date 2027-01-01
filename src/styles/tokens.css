@@ -1,4 +1,5 @@
 :root {
+  color-scheme: light;
   /* Paleta oficial do Guia de Identidade Visual Karu */
   --karu-raspberry: #ff2e74;
   --karu-raspberry-hover: #e31f62;
@@ -43,6 +44,7 @@
 }
 
 [data-theme='dark'] {
+  color-scheme: dark;
   --bg-page: #110f1a;
   --bg-surface: #1a1728;
   --bg-surface-soft: #231f36;
